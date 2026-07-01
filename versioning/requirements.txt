@@ -1,0 +1,4 @@
+# datavault is stdlib-only by design; boto3 is used solely by the S3 metadata
+# mirror job in production.
+boto3==1.34.144
+botocore==1.34.144
