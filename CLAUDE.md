@@ -38,6 +38,26 @@ datavault CLI: `python3 -m datavault.cli commit|log|verify <dataset> [path]`.
 - **Secrets**: `API_TOKEN` lives at `/projects/data-versioning/API_TOKEN`
   (SSM SecureString, `ignore_changes = [value]`); set values manually per
   `iac/README.md`. Never move it to plain env/tfvars.
+- **Never call `slog.Info`/etc. at package level without a configured
+  default logger.** `main.go` calls `slog.SetDefault(...)` with the JSON
+  handler + base attrs specifically because `storage/tiers.go`'s
+  `tier_purged` event uses the package-level logger — this was a real bug
+  (see `.plan/standardized-logging.md` item 1; regression test:
+  `storage/tiers_test.go` `TestTierPurgedIsStructuredJSON`). If you add
+  another package-level `slog.*` call anywhere, it inherits this same
+  contract — don't introduce an injected-but-unconfigured logger instead.
+
+## Structured logging (canonical envelope)
+
+All orchestrator logging is single-line JSON: `time`, `level`, `msg` (a
+**stable snake_case event name**, not prose), `service=wipeout-orchestrator`,
+`env`, plus whichever of `tenant_id`, `failure_mode`, `saga_id`, `step`,
+`attempts` apply. Events: `wipeout_accepted`, `saga_completed`,
+`saga_halted` (`failure_mode="step:<name>"` via `Saga.FailingStep`),
+`tier_purged`, `resume_sweep`, `auth_rejected` (never logs the token).
+Event names + field keys are a compatibility contract — the four saved
+Logs Insights queries (`iac/queries.tf`) match on them. Full design:
+`.plan/standardized-logging.md`.
 
 ## Workflow
 

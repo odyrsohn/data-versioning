@@ -27,8 +27,19 @@ Spec anchor: `docs/sdd/specs/SPEC-002-wipeout-saga.md`.
    `$CHECKPOINT_DIR/<request_id>.json` — one JSON file per saga, written
    atomically. A `.tmp` sibling means a crash mid-write (harmless: the
    rename never happened, previous checkpoint is intact).
-3. **Logs**: `saga execution halted` (per attempt) and
-   `retry sweep completed=N still_failing=M` entries.
+3. **Structured logs** — every line is JSON (`service=wipeout-orchestrator`,
+   snake_case `msg`). Fastest path: the saved Logs Insights query
+   `<app>-<env>/stuck-sagas` (`iac/queries.tf`) lists every halted saga
+   with its `failure_mode` and attempt count, ranked worst-first. By hand:
+   - `saga_halted` — one per failed attempt: `saga_id`, `tenant_id`,
+     `failure_mode="step:<name>"` (exactly which tier is failing —
+     no need to parse the error string), `attempts`, `err`.
+   - `resume_sweep` — `trigger=startup|periodic`, `completed`,
+     `still_failing` (health of the retry loop itself).
+   - `tier_purged` — per successful step; absence for a given
+     `saga_id`/`step` pair means that step never completed.
+   - `<app>-<env>/by-tenant` (same file) filters everything above to one
+     tenant — the "Tenant X is complaining" starting point.
 
 ## Recover
 

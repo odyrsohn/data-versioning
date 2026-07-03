@@ -69,6 +69,16 @@ curl -s localhost:8090/v1/forget/dsar-42 -H 'Authorization: Bearer dev-secret'
 - **Versioning sync:** `datavault commit` in dataset CI jobs; manifests are
   mirrored to the S3 metadata bucket.
 
+## Structured logging & on-call slicing
+
+The orchestrator emits single-line JSON: `time`, `level`, `msg` (a stable
+snake_case event name), `service`, `env`, plus `tenant_id`/`failure_mode`/
+`saga_id`/`step`/`attempts` as available. Four saved CloudWatch Logs
+Insights queries (`iac/queries.tf`) answer on-call questions directly —
+`by-tenant`, `by-failure-mode`, `stuck-sagas`, `wipeout-audit`. Details:
+[.claude/skills/debug-stuck-saga](.claude/skills/debug-stuck-saga/SKILL.md),
+design: [.plan/standardized-logging.md](.plan/standardized-logging.md).
+
 ## Deployment
 
 PRs run gofmt/vet, `go test -race`, ruff, unittest, `terraform validate`,

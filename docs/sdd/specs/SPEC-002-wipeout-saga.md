@@ -44,6 +44,23 @@ re-deleting or leaving orphaned residues.
 - **REQ-SAGA-8** Purge scope is exactly `tenants/<tenant_id>/` per tier;
   other tenants' data is untouched; filesystem deleters refuse prefix
   escapes.
+- **REQ-SAGA-9** All orchestrator logging is structured JSON (canonical
+  envelope: `service=wipeout-orchestrator`, `env`, snake_case `msg` event
+  name) via `log/slog`, with the default logger configured
+  (`slog.SetDefault`) so package-level log calls inherit the JSON handler
+  and base attrs — not Go's plain-text zero-value default.
+- **REQ-SAGA-10** Every completed tier purge emits `tier_purged`
+  (`tenant_id`, `step`, `objects`, `saga_id` when available via
+  `saga.WithSagaID`/`SagaIDFromContext`) — this is the per-tenant erasure
+  evidence line and must always be valid JSON.
+- **REQ-SAGA-11** `Resume` sweeps (boot and periodic) emit `resume_sweep`
+  with `trigger` (`startup`|`periodic`), `completed`, `still_failing`.
+- **REQ-SAGA-12** Four saved CloudWatch Logs Insights queries
+  (`aws_cloudwatch_query_definition`, named `<app>-<env>/<slice>`) give
+  on-call the standard slices without hand-written queries: `by-tenant`,
+  `by-failure-mode`, `stuck-sagas` (halted sagas ranked by attempts),
+  `wipeout-audit` (one tenant's `wipeout_accepted`/`tier_purged`/
+  `saga_completed` timeline — the erasure evidence trail).
 
 ## Design notes
 
@@ -63,6 +80,10 @@ State machine: `running → (step✓ checkpoint)* → completed`, any step error
 | REQ-SAGA-6 | contract doc in `storage/tiers.go`; `MemDeleter`/`DirDeleter` behavior | `TestHappyPathPurgesAllTiers` |
 | REQ-SAGA-7 | `saga/checkpoint.go` `FileStore.Save`/`path` | `TestListIncompleteSkipsCompleted` + atomic-write code path |
 | REQ-SAGA-8 | `storage/tiers.go` `PrefixTier.Purge`, `DirDeleter` root check | `TestHappyPathPurgesAllTiers` (other tenant kept) |
+| REQ-SAGA-9 | `main.go` `slog.SetDefault(logger.With(...))` | `storage/tiers_test.go` `TestTierPurgedIsStructuredJSON` (regression for the prior default-logger bug) |
+| REQ-SAGA-10 | `storage/tiers.go` `PrefixTier.Purge`; `saga/context.go` `WithSagaID`/`SagaIDFromContext`; `saga.go` `Execute` | `TestTierPurgedIsStructuredJSON` |
+| REQ-SAGA-11 | `main.go` startup + ticker `resume_sweep` calls | manual (live E2E in `.plan/standardized-logging.md`) |
+| REQ-SAGA-12 | `iac/queries.tf` `aws_cloudwatch_query_definition.oncall` | `terraform validate`; query text review against emitted field names |
 
 ## Verification
 

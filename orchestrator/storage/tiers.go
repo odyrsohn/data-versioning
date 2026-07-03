@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/odyrsohn/mlops/data-versioning/orchestrator/saga"
 )
 
 // PrefixTier purges every object under tenants/<tenant_id>/ in one storage
@@ -35,7 +37,18 @@ func (t *PrefixTier) Purge(ctx context.Context, tenantID string) error {
 	if err != nil {
 		return fmt.Errorf("tier %s: %w", t.TierName, err)
 	}
-	slog.Info("tier purged", "tier", t.TierName, "tenant_id", tenantID, "objects", n)
+
+	// Uses the package-level default logger (main.go calls slog.SetDefault
+	// with a JSON handler + base service/env attrs) rather than an injected
+	// logger, so this event — the per-tenant erasure evidence line — was
+	// previously invisible to JSON log filters when nothing had called
+	// SetDefault (Go's zero-value default logger is plain text). See
+	// .plan/standardized-logging.md item 1.
+	attrs := []any{"tenant_id", tenantID, "step", t.TierName, "objects", n}
+	if sagaID, ok := saga.SagaIDFromContext(ctx); ok {
+		attrs = append(attrs, "saga_id", sagaID)
+	}
+	slog.Info("tier_purged", attrs...)
 	return nil
 }
 

@@ -55,11 +55,14 @@ func (s *Server) auth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
 		if !ok {
+			// Security signal, no token material logged — reason + path only.
+			s.logger.Warn("auth_rejected", "reason", "missing_token", "path", r.URL.Path)
 			writeErr(w, http.StatusUnauthorized, "missing bearer token")
 			return
 		}
 		got := sha256.Sum256([]byte(token))
 		if subtle.ConstantTimeCompare(got[:], s.tokenHash[:]) != 1 {
+			s.logger.Warn("auth_rejected", "reason", "invalid_token", "path", r.URL.Path)
 			writeErr(w, http.StatusForbidden, "invalid token")
 			return
 		}
@@ -84,7 +87,7 @@ func (s *Server) handleForget(w http.ResponseWriter, r *http.Request) {
 
 	sg, err := s.orch.Start(req.RequestID, req.TenantID)
 	if err != nil {
-		s.logger.Error("saga start failed", "request_id", req.RequestID, "err", err)
+		s.logger.Error("saga_start_failed", "request_id", req.RequestID, "tenant_id", req.TenantID, "failure_mode", "checkpoint_io", "err", err)
 		writeErr(w, http.StatusInternalServerError, "could not persist deletion request")
 		return
 	}
@@ -95,14 +98,25 @@ func (s *Server) handleForget(w http.ResponseWriter, r *http.Request) {
 
 	// Execute asynchronously on a detached context (the request context dies
 	// with the handler): the durable checkpoint already guarantees the
-	// request survives a crash, so the caller gets an immediate 202.
+	// request survives a crash, so the caller gets an immediate 202. sg is
+	// not touched again by this handler, so reading it after Execute
+	// returns (below) is race-free — Execute happens-before those reads in
+	// this same goroutine.
 	go func() {
 		if err := s.orch.Execute(context.Background(), sg); err != nil {
-			s.logger.Error("saga execution halted", "saga_id", sagaID, "err", err)
+			failureMode := "unknown"
+			if step, ok := sg.FailingStep(); ok {
+				failureMode = "step:" + step
+			}
+			s.logger.Error("saga_halted",
+				"saga_id", sagaID, "tenant_id", req.TenantID,
+				"failure_mode", failureMode, "attempts", sg.Attempts, "err", err)
+			return
 		}
+		s.logger.Info("saga_completed", "saga_id", sagaID, "tenant_id", req.TenantID)
 	}()
 
-	s.logger.Info("wipeout accepted", "saga_id", sagaID, "tenant_id", req.TenantID, "requested_by", req.RequestedBy)
+	s.logger.Info("wipeout_accepted", "saga_id", sagaID, "tenant_id", req.TenantID, "requested_by", req.RequestedBy)
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusAccepted)
 	_ = json.NewEncoder(w).Encode(map[string]string{"saga_id": sagaID, "status": status})
@@ -115,6 +129,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
+		s.logger.Error("checkpoint_read_failed", "request_id", r.PathValue("id"), "failure_mode", "checkpoint_io", "err", err)
 		writeErr(w, http.StatusInternalServerError, "checkpoint store unavailable")
 		return
 	}
