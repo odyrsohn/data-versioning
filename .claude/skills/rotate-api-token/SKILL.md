@@ -25,7 +25,7 @@ declares the parameter but ignores its value — rotation never touches IaC.
      --service wipeout-orchestrator --force-new-deployment
    ```
    (Skip if the ECS service isn't attached yet — the task def in
-   `iac/ecs.tf` picks the value up on next launch.)
+   `iac/aws/ecs.tf` picks the value up on next launch.)
 3. Distribute `$NEW_TOKEN` to the DSAR tooling that calls the API; the old
    token dies with the old tasks.
 4. Confirm:

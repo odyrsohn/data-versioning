@@ -41,18 +41,18 @@ func main() {
 		os.Exit(1)
 	}
 
-	// Tier roots default to local volumes; in AWS each DirDeleter is replaced
-	// by an S3 prefix deleter pointed at the bucket from Terraform outputs.
-	tierRoot := envOr("TIER_ROOT", "/var/lib/wipeout/tiers")
-	orch := saga.NewOrchestrator(store,
-		&storage.PrefixTier{TierName: "hot", Deleter: &storage.DirDeleter{Root: tierRoot + "/hot"}},
-		&storage.PrefixTier{TierName: "cold", Deleter: &storage.DirDeleter{Root: tierRoot + "/cold"}},
-		&storage.PrefixTier{TierName: "archive", Deleter: &storage.DirDeleter{Root: tierRoot + "/archive"}},
-		&storage.PrefixTier{TierName: "metadata", Deleter: &storage.DirDeleter{Root: tierRoot + "/metadata"}},
-	)
-
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
+
+	// Provider-agnostic tier backends: TIER_PROVIDER=dir|s3|azure
+	// (docs/cloud-portability.md). Steps come back in fixed saga order.
+	steps, err := storage.TiersFromEnv(ctx)
+	if err != nil {
+		logger.Error("tier_init_failed", "err", err)
+		os.Exit(1)
+	}
+	logger.Info("tiers_selected", "provider", envOr("TIER_PROVIDER", "dir"))
+	orch := saga.NewOrchestrator(store, steps...)
 
 	// Crash recovery: drive every incomplete saga forward on boot, then
 	// retry stragglers periodically (transient cloud timeouts heal here).

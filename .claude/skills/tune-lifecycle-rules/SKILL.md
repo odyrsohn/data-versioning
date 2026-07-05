@@ -6,7 +6,7 @@ description: Change storage tier lifecycle rules (Hot→IA→Glacier transitions
 # Tune storage lifecycle rules
 
 All tier lifecycle policy lives in ONE place: `locals.tiers` in
-`iac/s3.tf`. Each tier sets four knobs:
+`iac/aws/s3.tf`. Each tier sets four knobs:
 
 | Knob | Meaning |
 |---|---|

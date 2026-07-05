@@ -78,7 +78,7 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-    TF[Terraform iac/secrets.tf\nignore_changes = value] --> SSM[/SSM: /projects/\ndata-versioning/API_TOKEN/]
+    TF[Terraform iac/aws/secrets.tf\nignore_changes = value] --> SSM[/SSM: /projects/\ndata-versioning/API_TOKEN/]
     OP[operator\naws ssm put-parameter --overwrite] --> SSM
     SSM -->|ECS secrets valueFrom| ORCH[orchestrator task env]
 ```

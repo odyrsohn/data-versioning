@@ -29,7 +29,7 @@ Spec anchor: `docs/sdd/specs/SPEC-002-wipeout-saga.md`.
    rename never happened, previous checkpoint is intact).
 3. **Structured logs** — every line is JSON (`service=wipeout-orchestrator`,
    snake_case `msg`). Fastest path: the saved Logs Insights query
-   `<app>-<env>/stuck-sagas` (`iac/queries.tf`) lists every halted saga
+   `<app>-<env>/stuck-sagas` (`iac/aws/queries.tf`) lists every halted saga
    with its `failure_mode` and attempt count, ranked worst-first. By hand:
    - `saga_halted` — one per failed attempt: `saga_id`, `tenant_id`,
      `failure_mode="step:<name>"` (exactly which tier is failing —

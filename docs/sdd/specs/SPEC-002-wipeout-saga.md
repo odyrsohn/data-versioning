@@ -61,6 +61,14 @@ re-deleting or leaving orphaned residues.
   `by-failure-mode`, `stuck-sagas` (halted sagas ranked by attempts),
   `wipeout-audit` (one tenant's `wipeout_accepted`/`tier_purged`/
   `saga_completed` timeline — the erasure evidence trail).
+- **REQ-SAGA-13** Tier backends are provider-agnostic, selected by
+  `TIER_PROVIDER` (`dir` default | `s3` | `azure`; unknown fails fast):
+  `DirDeleter` (local), `S3Deleter` (per-tier buckets via
+  `TIER_BUCKET_<TIER>`), `BlobDeleter` (per-tier containers in the account
+  at `TIER_ACCOUNT_URL`). All satisfy the same idempotent
+  `Deleter.DeletePrefix` contract; `TiersFromEnv` returns steps in the
+  fixed saga order with metadata LAST. Soft-deleted versions are wiped by
+  each cloud's lifecycle policy, not by the deleter.
 
 ## Design notes
 
@@ -83,7 +91,8 @@ State machine: `running → (step✓ checkpoint)* → completed`, any step error
 | REQ-SAGA-9 | `main.go` `slog.SetDefault(logger.With(...))` | `storage/tiers_test.go` `TestTierPurgedIsStructuredJSON` (regression for the prior default-logger bug) |
 | REQ-SAGA-10 | `storage/tiers.go` `PrefixTier.Purge`; `saga/context.go` `WithSagaID`/`SagaIDFromContext`; `saga.go` `Execute` | `TestTierPurgedIsStructuredJSON` |
 | REQ-SAGA-11 | `main.go` startup + ticker `resume_sweep` calls | manual (live E2E in `.plan/standardized-logging.md`) |
-| REQ-SAGA-12 | `iac/queries.tf` `aws_cloudwatch_query_definition.oncall` | `terraform validate`; query text review against emitted field names |
+| REQ-SAGA-12 | `iac/aws/queries.tf` `aws_cloudwatch_query_definition.oncall`; Azure twin `iac/azure/queries.tf` | `terraform validate`; query text review against emitted field names |
+| REQ-SAGA-13 | `storage/fromenv.go` `TiersFromEnv`; `storage/s3.go` `S3Deleter`; `storage/blob.go` `BlobDeleter` | `storage/cloud_test.go` (fakes for both SDKs + selection tests) |
 
 ## Verification
 

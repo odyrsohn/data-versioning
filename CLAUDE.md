@@ -2,16 +2,18 @@
 
 Content-addressed dataset versioning (`datavault`, Python) + GDPR
 Right-to-Erasure wipeout engine (Go, Saga pattern across storage tiers).
-Terraform in `iac/`, region `us-east-1`. Diagrams: `docs/architecture.md`.
-Specs: `docs/sdd/`.
+**Multi-cloud**: Terraform in `iac/aws` (us-east-1) AND `iac/azure`
+(eastus) — both valid targets; tier backends select via `TIER_PROVIDER`
+(`dir`|`s3`|`azure`). Diagrams: `docs/architecture.md`. Specs: `docs/sdd/`.
+Translation table: `docs/cloud-portability.md`.
 
 ## Components & commands
 
 | Component | Path | Test / lint |
 |---|---|---|
-| Wipeout orchestrator (Go 1.22) | `orchestrator/` | `go test -race ./...` · `gofmt -l .` · `go vet ./...` |
+| Wipeout orchestrator (Go 1.25) | `orchestrator/` | `go test -race ./...` · `gofmt -l .` · `go vet ./...` |
 | datavault (Py 3.12, stdlib-only) | `versioning/` | `python3 -m unittest discover -s tests` · `ruff check .` |
-| Terraform | `iac/` | `terraform fmt -check -recursive` · `terraform init -backend=false && terraform validate` |
+| Terraform (BOTH roots) | `iac/aws/`, `iac/azure/` | per root: `terraform fmt -check -recursive` · `terraform init -backend=false && terraform validate` |
 
 Local orchestrator run:
 `API_TOKEN=dev-secret CHECKPOINT_DIR=/tmp/w/ckpt TIER_ROOT=/tmp/w/tiers go run .` (`:8090`).
@@ -28,13 +30,19 @@ datavault CLI: `python3 -m datavault.cli commit|log|verify <dataset> [path]`.
   checkpoint store must implement `saga.CheckpointStore` and keep
   `ListIncomplete` excluding completed sagas.
 - **Deletion authority**: only the orchestrator role gets
-  `s3:DeleteObjectVersion` (permanent wipe). Do not widen it.
+  `s3:DeleteObjectVersion` (AWS) / Blob Data Contributor on the tier
+  containers (Azure). Do not widen it.
+- **Multi-cloud symmetry**: a resource added to one IaC root is added to
+  the other in the same change, or the gap is recorded in
+  `docs/cloud-portability.md`. Tier deleters (`DirDeleter`/`S3Deleter`/
+  `BlobDeleter`) all honor the same idempotent `DeletePrefix` contract —
+  any new deleter must too, and `TiersFromEnv` must keep metadata LAST.
 - **Manifests are immutable + content-addressed**: a version id is the
   sha256 over sorted (path, hash) pairs — identical data ⇒ identical id.
   Golden datasets require `signed_off_by`. Manifests hold no personal data
   and are exempt from tenant wipeout.
 - **Tags**: five `app:*` tags come from provider `default_tags`
-  (`iac/main.tf`) — never set them per resource.
+  (`iac/aws/main.tf`) — never set them per resource.
 - **Secrets**: `API_TOKEN` lives at `/projects/data-versioning/API_TOKEN`
   (SSM SecureString, `ignore_changes = [value]`); set values manually per
   `iac/README.md`. Never move it to plain env/tfvars.
@@ -56,7 +64,7 @@ All orchestrator logging is single-line JSON: `time`, `level`, `msg` (a
 `saga_halted` (`failure_mode="step:<name>"` via `Saga.FailingStep`),
 `tier_purged`, `resume_sweep`, `auth_rejected` (never logs the token).
 Event names + field keys are a compatibility contract — the four saved
-Logs Insights queries (`iac/queries.tf`) match on them. Full design:
+Logs Insights queries (`iac/aws/queries.tf`) match on them. Full design:
 `.plan/standardized-logging.md`.
 
 ## Workflow

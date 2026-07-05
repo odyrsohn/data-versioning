@@ -31,8 +31,8 @@ incomplete. Spec anchor: `docs/sdd/specs/SPEC-002-wipeout-saga.md`
      re-running earlier steps (model on
      `TestTransientFailureCheckpointsAndResumes`).
 4. **IaC** — if the tier is a new AWS resource, add it in `iac/` (bucket:
-   copy the tier-bucket posture in `iac/s3.tf`), and grant the orchestrator
-   role delete access in `iac/iam.tf` — resource-scoped to `tenants/*`.
+   copy the tier-bucket posture in `iac/aws/s3.tf`), and grant the orchestrator
+   role delete access in `iac/aws/iam.tf` — resource-scoped to `tenants/*`.
 5. **Docs** — add the tier to the saga diagram in `docs/architecture.md`
    and the spec's Anchors table.
 

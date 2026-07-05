@@ -38,23 +38,36 @@ hard-delete authority must be concentrated in one principal.
 - **REQ-TIER-6** All resources inherit the five `app:*` tags via provider
   `default_tags`; the orchestrator's ECS task definition consumes
   `API_TOKEN` from SSM (see SPEC-003 REQ-ERA-6).
+- **REQ-TIER-7** The IaC is **multi-cloud**: two sibling roots (`iac/aws`,
+  `iac/azure`) with identical variable names; both must `terraform validate`
+  in CI. The Azure root mirrors the tier model (one storage account, tier
+  containers hot/cold/archive + metadata; access tiers Hot/Cool/Archive ≙
+  STANDARD/IA/GLACIER; blob versioning + version delete-after-days ≙
+  soft delete → permanent wipe; Key Vault secret ≙ SSM; Container App ≙ ECS
+  task; per-container Blob Data Contributor for the orchestrator identity ≙
+  the concentrated s3:DeleteObjectVersion authority). Azure uses
+  `local.common_tags` per resource (no provider default_tags). Gaps live in
+  `docs/cloud-portability.md`.
 
 ## Anchors
 
 | Req | Implementation | Tests / gates |
 |---|---|---|
-| REQ-TIER-1 | `iac/s3.tf` `aws_s3_bucket.tier` + posture resources | `terraform validate` + plan review |
-| REQ-TIER-2 | `iac/s3.tf` `locals.tiers`, dynamic lifecycle blocks | plan review; skill `tune-lifecycle-rules` |
+| REQ-TIER-1 | `iac/aws/s3.tf` `aws_s3_bucket.tier` + posture resources | `terraform validate` + plan review |
+| REQ-TIER-2 | `iac/aws/s3.tf` `locals.tiers`, dynamic lifecycle blocks | plan review; skill `tune-lifecycle-rules` |
 | REQ-TIER-3 | `noncurrent_version_expiration` per tier | plan review |
-| REQ-TIER-4 | `iac/iam.tf` orchestrator + versioning_sync policies | plan review |
-| REQ-TIER-5 | `iac/s3.tf` `aws_s3_bucket.metadata`; step order in `orchestrator/main.go` | SPEC-002 REQ-SAGA-2 |
-| REQ-TIER-6 | `iac/main.tf` `default_tags`; `iac/ecs.tf`, `iac/secrets.tf` | grep gate below |
+| REQ-TIER-4 | `iac/aws/iam.tf` orchestrator + versioning_sync policies | plan review |
+| REQ-TIER-5 | `iac/aws/s3.tf` `aws_s3_bucket.metadata`; step order in `orchestrator/main.go` | SPEC-002 REQ-SAGA-2 |
+| REQ-TIER-6 | `iac/aws/main.tf` `default_tags`; `iac/aws/ecs.tf`, `iac/aws/secrets.tf` | grep gate below |
+| REQ-TIER-7 | `iac/azure/*` (storage.tf, secrets.tf, containerapp.tf, queries.tf); CI matrix | `terraform validate` both roots (CI matrix) |
 
 ## Verification
 
 ```bash
-cd iac && terraform fmt -check -recursive \
-  && terraform init -backend=false && terraform validate
+for root in iac/aws iac/azure; do
+  (cd "$root" && terraform fmt -check -recursive \
+    && terraform init -backend=false && terraform validate)
+done
 grep -rn '"app:' iac/ --include='*.tf' | grep -v main.tf && echo "TAG VIOLATION" || echo ok
 ```
 

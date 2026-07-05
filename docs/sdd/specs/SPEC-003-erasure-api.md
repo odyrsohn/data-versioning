@@ -56,7 +56,7 @@ authentication and input discipline are strict.
 | REQ-ERA-3 | `handleForget` async goroutine + snapshot | `TestForgetAcceptedAndPurges` |
 | REQ-ERA-4 | `saga.Orchestrator.Start` reload | `saga_test.go` `TestStartIsIdempotentPerRequestID` |
 | REQ-ERA-5 | `handleStatus` | `TestStatusUnknownSaga`, polling in `TestForgetAcceptedAndPurges` |
-| REQ-ERA-6 | `iac/secrets.tf`, `iac/ecs.tf` secrets block | terraform validate + `iac/README.md` |
+| REQ-ERA-6 | `iac/aws/secrets.tf`, `iac/aws/ecs.tf` secrets block | terraform validate + `iac/README.md` |
 | REQ-ERA-7 | `server.go` `auth` | `TestAuthRequired` (asserts `auth_rejected` reasons + base envelope) |
 | REQ-ERA-8 | `server.go` `handleForget`; `saga.go` `Saga.FailingStep` | `TestForgetAcceptedAndPurges` (`wipeout_accepted`/`saga_completed`), `TestSagaHaltedCarriesFailureMode` |
 
