@@ -27,15 +27,27 @@ Diagrams: [docs/architecture.md](docs/architecture.md)
 │   ├── saga/              transactional state machine + atomic file checkpoints
 │   ├── storage/           tier purge steps (idempotent by contract)
 │   └── api/               authenticated /v1/forget endpoint
-├── iac/                 Terraform: tier buckets, lifecycle transitions,
+├── iac/aws/               Terraform: tier buckets, lifecycle transitions,
 │                          soft-delete/permanent-wipe, scoped IAM, default_tags
-├── .github/workflows/     fmt/vet/tests → tf plan (PR) → tf apply + deploy (main)
+├── iac/azure/             Terraform twin: tier containers, Hot/Cool/Archive
+│                          lifecycle, Key Vault secret, Container App
+├── .github/workflows/     fmt/vet/tests → tf validate both roots → plan/apply
 └── docs/finops-policy.md
 ```
 
+## Multi-cloud (AWS + Azure)
+
+Both providers are valid deployment targets. Tier purges run behind the
+`storage.Deleter` interface — `TIER_PROVIDER=dir|s3|azure` selects local
+directories (dev), per-tier S3 buckets, or per-tier Blob containers at
+startup, all honoring the same idempotent contract the saga's crash
+recovery depends on. Translation table (S3↔Blob, SSM↔Key Vault,
+ECS↔Container Apps, …) and gaps:
+[docs/cloud-portability.md](docs/cloud-portability.md).
+
 ## Local development
 
-Prerequisites: Go ≥ 1.22, Python ≥ 3.11. No cloud credentials needed —
+Prerequisites: Go ≥ 1.25, Python ≥ 3.11. No cloud credentials needed —
 datavault is stdlib-only and the orchestrator runs against directory-backed
 tiers locally.
 
@@ -68,6 +80,16 @@ curl -s localhost:8090/v1/forget/dsar-42 -H 'Authorization: Bearer dev-secret'
   steps are never re-executed.
 - **Versioning sync:** `datavault commit` in dataset CI jobs; manifests are
   mirrored to the S3 metadata bucket.
+
+## Structured logging & on-call slicing
+
+The orchestrator emits single-line JSON: `time`, `level`, `msg` (a stable
+snake_case event name), `service`, `env`, plus `tenant_id`/`failure_mode`/
+`saga_id`/`step`/`attempts` as available. Four saved CloudWatch Logs
+Insights queries (`iac/aws/queries.tf`) answer on-call questions directly —
+`by-tenant`, `by-failure-mode`, `stuck-sagas`, `wipeout-audit`. Details:
+[.claude/skills/debug-stuck-saga](.claude/skills/debug-stuck-saga/SKILL.md),
+design: [.plan/standardized-logging.md](.plan/standardized-logging.md).
 
 ## Deployment
 

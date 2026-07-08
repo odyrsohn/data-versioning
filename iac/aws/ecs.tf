@@ -68,6 +68,7 @@ resource "aws_ecs_task_definition" "orchestrator" {
     environment = [
       { name = "CHECKPOINT_DIR", value = "/var/lib/wipeout/checkpoints" },
       { name = "TIER_ROOT", value = "/var/lib/wipeout/tiers" },
+      { name = "APP_ENV", value = var.env },
     ]
     secrets = [
       { name = "API_TOKEN", valueFrom = aws_ssm_parameter.secret["API_TOKEN"].arn },

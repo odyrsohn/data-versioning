@@ -101,6 +101,7 @@ func (o *Orchestrator) Execute(ctx context.Context, s *Saga) error {
 	if s.Status == StatusCompleted {
 		return nil
 	}
+	ctx = WithSagaID(ctx, s.ID)
 	s.Status = StatusRunning
 	s.Attempts++
 
@@ -148,4 +149,17 @@ func (o *Orchestrator) Resume(ctx context.Context) (completed, failed int) {
 func (o *Orchestrator) checkpoint(s *Saga) error {
 	s.UpdatedAt = o.now().UTC()
 	return o.store.Save(s)
+}
+
+// FailingStep returns the first step (in execution order) that has not
+// completed — the step Execute halted on when it last returned an error.
+// Callers use this to build a failure_mode="step:<name>" log field without
+// parsing error strings.
+func (s *Saga) FailingStep() (string, bool) {
+	for _, name := range s.Steps {
+		if s.StepState[name] != StepDone {
+			return name, true
+		}
+	}
+	return "", false
 }
